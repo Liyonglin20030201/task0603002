@@ -1,0 +1,45 @@
+import { Routes, Route, Navigate } from 'react-router-dom';
+import MainLayout from '../components/Layout/MainLayout';
+import Login from '../pages/Login';
+import Register from '../pages/Register';
+import Dashboard from '../pages/Dashboard';
+import DocumentList from '../pages/Documents/List';
+import DocumentDetail from '../pages/Documents/Detail';
+import DocumentEdit from '../pages/Documents/Edit';
+import FilePreview from '../pages/FilePreview';
+import SearchPage from '../pages/Search';
+import AdminUsers from '../pages/Admin/Users';
+import AdminStats from '../pages/Admin/Stats';
+import { useAuthStore } from '../store/authStore';
+
+function PrivateRoute({ children }: { children: React.ReactNode }) {
+  const token = useAuthStore((s) => s.accessToken);
+  if (!token) return <Navigate to="/login" replace />;
+  return <>{children}</>;
+}
+
+export default function AppRouter() {
+  return (
+    <Routes>
+      <Route path="/login" element={<Login />} />
+      <Route path="/register" element={<Register />} />
+      <Route
+        path="/"
+        element={
+          <PrivateRoute>
+            <MainLayout />
+          </PrivateRoute>
+        }
+      >
+        <Route index element={<Dashboard />} />
+        <Route path="workspace/:wsId/docs" element={<DocumentList />} />
+        <Route path="workspace/:wsId/doc/:docId" element={<DocumentDetail />} />
+        <Route path="workspace/:wsId/doc/:docId/edit" element={<DocumentEdit />} />
+        <Route path="workspace/:wsId/file/:fileId/preview" element={<FilePreview />} />
+        <Route path="workspace/:wsId/search" element={<SearchPage />} />
+        <Route path="admin/users" element={<AdminUsers />} />
+        <Route path="admin/stats" element={<AdminStats />} />
+      </Route>
+    </Routes>
+  );
+}
