@@ -1,10 +1,19 @@
 import { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { Card, Spin, message, Select, Space, Tag, Empty } from 'antd';
+import { Card, Spin, message, Select, Space, Tag, Empty, Radio } from 'antd';
 import api from '../../api';
 
+interface GraphNode {
+  id: string;
+  title: string;
+  status: string;
+  category_name?: string;
+  author_name?: string;
+  tags: string[];
+}
+
 interface GraphData {
-  nodes: { id: string; title: string; status: string; category_name?: string; tags: string[] }[];
+  nodes: GraphNode[];
   edges: { source: string; target: string; type: string; label?: string }[];
 }
 
@@ -24,6 +33,33 @@ const EDGE_COLORS: Record<string, string> = {
   depends_on: '#ff4d4f',
 };
 
+type LayoutType = 'force' | 'circular' | 'grid' | 'radial' | 'concentric';
+
+const LAYOUT_OPTIONS: { value: LayoutType; label: string }[] = [
+  { value: 'force', label: '力导向' },
+  { value: 'circular', label: '环形' },
+  { value: 'grid', label: '网格' },
+  { value: 'radial', label: '辐射' },
+  { value: 'concentric', label: '同心圆' },
+];
+
+function getLayoutConfig(type: LayoutType) {
+  switch (type) {
+    case 'force':
+      return { type: 'force', preventOverlap: true, nodeStrength: -200, edgeStrength: 0.1 };
+    case 'circular':
+      return { type: 'circular', radius: 250, divisions: 5, ordering: 'degree' };
+    case 'grid':
+      return { type: 'grid', rows: undefined, cols: undefined, sortBy: 'degree' };
+    case 'radial':
+      return { type: 'radial', unitRadius: 80, preventOverlap: true, nodeSpacing: 30 };
+    case 'concentric':
+      return { type: 'concentric', minNodeSpacing: 40, preventOverlap: true };
+    default:
+      return { type: 'force', preventOverlap: true, nodeStrength: -200, edgeStrength: 0.1 };
+  }
+}
+
 export default function KnowledgeGraph() {
   const { wsId } = useParams<{ wsId: string }>();
   const navigate = useNavigate();
@@ -32,6 +68,7 @@ export default function KnowledgeGraph() {
   const [loading, setLoading] = useState(true);
   const [data, setData] = useState<GraphData | null>(null);
   const [filterTypes, setFilterTypes] = useState<string[]>([]);
+  const [layoutType, setLayoutType] = useState<LayoutType>('force');
 
   useEffect(() => {
     loadGraph();
@@ -47,7 +84,7 @@ export default function KnowledgeGraph() {
         graphRef.current = null;
       }
     };
-  }, [data, filterTypes]);
+  }, [data, filterTypes, layoutType]);
 
   const loadGraph = async () => {
     setLoading(true);
@@ -88,10 +125,11 @@ export default function KnowledgeGraph() {
         nodes: nodes.map((n) => ({
           id: n.id,
           data: {
-            label: n.title.length > 12 ? n.title.slice(0, 12) + '...' : n.title,
+            label: n.title.length > 10 ? n.title.slice(0, 10) + '...' : n.title,
             fullTitle: n.title,
             status: n.status,
             category: n.category_name,
+            author: n.author_name,
           },
         })),
         edges: edges.map((e, i) => ({
@@ -111,19 +149,19 @@ export default function KnowledgeGraph() {
         width,
         height,
         data: graphData,
-        layout: {
-          type: 'force',
-          preventOverlap: true,
-          nodeStrength: -200,
-          edgeStrength: 0.1,
-        },
+        layout: getLayoutConfig(layoutType) as any,
         node: {
           style: {
-            size: 30,
+            size: 32,
             fill: (d: any) => COLORS[d.data?.status] || '#d9d9d9',
-            labelText: (d: any) => d.data?.label || '',
+            labelText: (d: any) => {
+              const title = d.data?.label || '';
+              const author = d.data?.author ? `\n${d.data.author}` : '';
+              return title + author;
+            },
             labelFontSize: 10,
             labelPlacement: 'bottom',
+            labelLineHeight: 14,
           },
         },
         edge: {
@@ -167,6 +205,14 @@ export default function KnowledgeGraph() {
         title="知识图谱"
         extra={
           <Space>
+            <span>布局:</span>
+            <Radio.Group
+              value={layoutType}
+              onChange={(e) => setLayoutType(e.target.value)}
+              optionType="button"
+              size="small"
+              options={LAYOUT_OPTIONS}
+            />
             <span>筛选关系:</span>
             <Select
               mode="multiple"

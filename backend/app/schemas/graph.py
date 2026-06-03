@@ -30,6 +30,8 @@ class GraphNode(BaseModel):
     status: str
     category_id: Optional[str] = None
     category_name: Optional[str] = None
+    author_id: Optional[str] = None
+    author_name: Optional[str] = None
     tags: list[str] = []
 
 

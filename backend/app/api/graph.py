@@ -46,6 +46,13 @@ async def get_workspace_graph(
         cat_result = await db.execute(select(Category).where(Category.id.in_(cat_ids)))
         cats_map = {c.id: c.name for c in cat_result.scalars().all()}
 
+    # Fetch authors
+    author_ids = {d.author_id for d in docs if d.author_id}
+    authors_map = {}
+    if author_ids:
+        author_result = await db.execute(select(User).where(User.id.in_(author_ids)))
+        authors_map = {u.id: u.display_name for u in author_result.scalars().all()}
+
     # Fetch tags for all docs
     tag_result = await db.execute(
         select(document_tags.c.document_id, Tag.name)
@@ -65,6 +72,8 @@ async def get_workspace_graph(
             status=d.status,
             category_id=str(d.category_id) if d.category_id else None,
             category_name=cats_map.get(d.category_id),
+            author_id=str(d.author_id) if d.author_id else None,
+            author_name=authors_map.get(d.author_id),
             tags=doc_tags.get(d.id, []),
         ))
 
