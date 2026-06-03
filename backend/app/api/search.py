@@ -7,7 +7,8 @@ from app.database import get_db
 from app.models.user import User
 from app.models.document import Document, document_tags
 from app.models.tag import Tag
-from app.dependencies import get_current_user
+from app.models.workspace import WorkspaceMember
+from app.dependencies import get_current_user, check_workspace_permission
 
 router = APIRouter(prefix="/search", tags=["搜索"])
 
@@ -31,7 +32,12 @@ async def search_documents(
     )
 
     if workspace_id:
+        await check_workspace_permission(db, user, workspace_id, "viewer")
         query = query.where(Document.workspace_id == workspace_id)
+    else:
+        user_workspaces = select(WorkspaceMember.workspace_id).where(WorkspaceMember.user_id == user.id)
+        query = query.where(Document.workspace_id.in_(user_workspaces))
+
     if category_id:
         query = query.where(Document.category_id == category_id)
     if tag_ids:
@@ -78,7 +84,11 @@ async def search_suggest(
 ):
     query = select(Document.title).where(Document.title.ilike(f"%{q}%"))
     if workspace_id:
+        await check_workspace_permission(db, user, workspace_id, "viewer")
         query = query.where(Document.workspace_id == workspace_id)
+    else:
+        user_workspaces = select(WorkspaceMember.workspace_id).where(WorkspaceMember.user_id == user.id)
+        query = query.where(Document.workspace_id.in_(user_workspaces))
     query = query.limit(10)
 
     result = await db.execute(query)

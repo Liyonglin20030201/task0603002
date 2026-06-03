@@ -14,7 +14,8 @@ from app.schemas.document import (
     DocumentCreate, DocumentUpdate, DocumentResponse,
     DocumentListItem, VersionResponse, LockResponse
 )
-from app.dependencies import get_current_user
+from app.dependencies import get_current_user, check_workspace_permission
+from app.api.audit_utils import create_audit_log
 
 router = APIRouter(prefix="/documents", tags=["文档"])
 
@@ -30,6 +31,8 @@ async def list_documents(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
+    await check_workspace_permission(db, user, workspace_id, "viewer")
+
     query = select(Document).where(Document.workspace_id == workspace_id)
     if category_id:
         query = query.where(Document.category_id == category_id)
@@ -72,6 +75,8 @@ async def list_documents(
 
 @router.post("", response_model=DocumentResponse, status_code=201)
 async def create_document(data: DocumentCreate, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    await check_workspace_permission(db, user, data.workspace_id, "editor")
+
     doc = Document(
         workspace_id=data.workspace_id,
         category_id=data.category_id,
@@ -97,6 +102,10 @@ async def create_document(data: DocumentCreate, user: User = Depends(get_current
     db.add(version)
     await db.flush()
     await db.refresh(doc)
+    await create_audit_log(
+        db, user_id=user.id, workspace_id=data.workspace_id,
+        action="document.create", resource_type="document", resource_id=doc.id,
+    )
     return doc
 
 
@@ -106,6 +115,8 @@ async def get_document(document_id: UUID, user: User = Depends(get_current_user)
     doc = result.scalar_one_or_none()
     if not doc:
         raise HTTPException(status_code=404, detail="文档不存在")
+
+    await check_workspace_permission(db, user, doc.workspace_id, "viewer")
 
     doc.view_count += 1
     await db.flush()
@@ -151,6 +162,8 @@ async def update_document(
     if not doc:
         raise HTTPException(status_code=404, detail="文档不存在")
 
+    await check_workspace_permission(db, user, doc.workspace_id, "editor")
+
     lock_result = await db.execute(
         select(DocumentLock).where(
             DocumentLock.document_id == document_id,
@@ -186,6 +199,10 @@ async def update_document(
 
     await db.flush()
     await db.refresh(doc)
+    await create_audit_log(
+        db, user_id=user.id, workspace_id=doc.workspace_id,
+        action="document.update", resource_type="document", resource_id=doc.id,
+    )
     return doc
 
 
@@ -195,11 +212,22 @@ async def delete_document(document_id: UUID, user: User = Depends(get_current_us
     doc = result.scalar_one_or_none()
     if not doc:
         raise HTTPException(status_code=404, detail="文档不存在")
+    await check_workspace_permission(db, user, doc.workspace_id, "admin")
+    await create_audit_log(
+        db, user_id=user.id, workspace_id=doc.workspace_id,
+        action="document.delete", resource_type="document", resource_id=doc.id,
+    )
     await db.delete(doc)
 
 
 @router.post("/{document_id}/lock", response_model=LockResponse)
 async def acquire_lock(document_id: UUID, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    doc_result = await db.execute(select(Document).where(Document.id == document_id))
+    doc = doc_result.scalar_one_or_none()
+    if not doc:
+        raise HTTPException(status_code=404, detail="文档不存在")
+    await check_workspace_permission(db, user, doc.workspace_id, "editor")
+
     result = await db.execute(
         select(DocumentLock).where(DocumentLock.document_id == document_id, DocumentLock.is_active == True)
     )
@@ -239,6 +267,12 @@ async def acquire_lock(document_id: UUID, user: User = Depends(get_current_user)
 
 @router.delete("/{document_id}/lock", status_code=204)
 async def release_lock(document_id: UUID, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    doc_result = await db.execute(select(Document).where(Document.id == document_id))
+    doc = doc_result.scalar_one_or_none()
+    if not doc:
+        raise HTTPException(status_code=404, detail="文档不存在")
+    await check_workspace_permission(db, user, doc.workspace_id, "editor")
+
     result = await db.execute(
         select(DocumentLock).where(
             DocumentLock.document_id == document_id,
@@ -252,7 +286,13 @@ async def release_lock(document_id: UUID, user: User = Depends(get_current_user)
 
 
 @router.get("/{document_id}/lock")
-async def get_lock_status(document_id: UUID, db: AsyncSession = Depends(get_db)):
+async def get_lock_status(document_id: UUID, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    doc_result = await db.execute(select(Document).where(Document.id == document_id))
+    doc = doc_result.scalar_one_or_none()
+    if not doc:
+        raise HTTPException(status_code=404, detail="文档不存在")
+    await check_workspace_permission(db, user, doc.workspace_id, "viewer")
+
     result = await db.execute(
         select(DocumentLock).where(DocumentLock.document_id == document_id, DocumentLock.is_active == True)
     )
@@ -272,6 +312,12 @@ async def get_lock_status(document_id: UUID, db: AsyncSession = Depends(get_db))
 
 @router.get("/{document_id}/versions", response_model=list[VersionResponse])
 async def list_versions(document_id: UUID, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    doc_result = await db.execute(select(Document).where(Document.id == document_id))
+    doc = doc_result.scalar_one_or_none()
+    if not doc:
+        raise HTTPException(status_code=404, detail="文档不存在")
+    await check_workspace_permission(db, user, doc.workspace_id, "viewer")
+
     result = await db.execute(
         select(DocumentVersion).where(DocumentVersion.document_id == document_id)
         .order_by(DocumentVersion.version_number.desc())
@@ -300,6 +346,7 @@ async def rollback_version(
     doc = doc_result.scalar_one_or_none()
     if not doc:
         raise HTTPException(status_code=404, detail="文档不存在")
+    await check_workspace_permission(db, user, doc.workspace_id, "editor")
 
     version_result = await db.execute(
         select(DocumentVersion).where(
@@ -334,6 +381,7 @@ async def toggle_pin(document_id: UUID, user: User = Depends(get_current_user), 
     doc = result.scalar_one_or_none()
     if not doc:
         raise HTTPException(status_code=404, detail="文档不存在")
+    await check_workspace_permission(db, user, doc.workspace_id, "editor")
     doc.is_pinned = not doc.is_pinned
     await db.flush()
     return {"is_pinned": doc.is_pinned}

@@ -1,5 +1,5 @@
 from uuid import UUID
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func
 
@@ -11,6 +11,7 @@ from app.models.file import File
 from app.models.audit_log import AuditLog
 from app.schemas.user import UserResponse
 from app.dependencies import require_superadmin
+from app.api.audit_utils import create_audit_log
 
 router = APIRouter(prefix="/admin", tags=["后台管理"])
 
@@ -34,10 +35,14 @@ async def toggle_user_status(user_id: UUID, user: User = Depends(require_superad
     result = await db.execute(select(User).where(User.id == user_id))
     target = result.scalar_one_or_none()
     if not target:
-        from fastapi import HTTPException
         raise HTTPException(status_code=404, detail="用户不存在")
     target.is_active = not target.is_active
     await db.flush()
+    await create_audit_log(
+        db, user_id=user.id, action="admin.toggle_user_status",
+        resource_type="user", resource_id=target.id,
+        details={"is_active": target.is_active},
+    )
     return {"is_active": target.is_active}
 
 
@@ -46,10 +51,14 @@ async def toggle_superadmin(user_id: UUID, user: User = Depends(require_superadm
     result = await db.execute(select(User).where(User.id == user_id))
     target = result.scalar_one_or_none()
     if not target:
-        from fastapi import HTTPException
         raise HTTPException(status_code=404, detail="用户不存在")
     target.is_superadmin = not target.is_superadmin
     await db.flush()
+    await create_audit_log(
+        db, user_id=user.id, action="admin.toggle_superadmin",
+        resource_type="user", resource_id=target.id,
+        details={"is_superadmin": target.is_superadmin},
+    )
     return {"is_superadmin": target.is_superadmin}
 
 

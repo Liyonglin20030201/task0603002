@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 
@@ -13,12 +13,13 @@ from app.core.security import (
     create_refresh_token, decode_token
 )
 from app.dependencies import get_current_user
+from app.api.audit_utils import create_audit_log
 
 router = APIRouter(prefix="/auth", tags=["认证"])
 
 
 @router.post("/register", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
-async def register(data: UserRegister, db: AsyncSession = Depends(get_db)):
+async def register(data: UserRegister, request: Request, db: AsyncSession = Depends(get_db)):
     existing = await db.execute(
         select(User).where((User.username == data.username) | (User.email == data.email))
     )
@@ -34,11 +35,16 @@ async def register(data: UserRegister, db: AsyncSession = Depends(get_db)):
     db.add(user)
     await db.flush()
     await db.refresh(user)
+    await create_audit_log(
+        db, user_id=user.id, action="user.register",
+        resource_type="user", resource_id=user.id,
+        ip_address=request.client.host if request.client else None,
+    )
     return user
 
 
 @router.post("/login", response_model=TokenResponse)
-async def login(data: UserLogin, db: AsyncSession = Depends(get_db)):
+async def login(data: UserLogin, request: Request, db: AsyncSession = Depends(get_db)):
     result = await db.execute(select(User).where(User.username == data.username))
     user = result.scalar_one_or_none()
     if not user or not verify_password(data.password, user.hashed_password):
@@ -48,6 +54,11 @@ async def login(data: UserLogin, db: AsyncSession = Depends(get_db)):
 
     access_token = create_access_token({"sub": str(user.id)})
     refresh_token = create_refresh_token({"sub": str(user.id)})
+    await create_audit_log(
+        db, user_id=user.id, action="user.login",
+        resource_type="user", resource_id=user.id,
+        ip_address=request.client.host if request.client else None,
+    )
     return TokenResponse(access_token=access_token, refresh_token=refresh_token)
 
 

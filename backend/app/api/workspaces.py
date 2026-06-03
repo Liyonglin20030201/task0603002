@@ -11,6 +11,7 @@ from app.schemas.workspace import (
     MemberAdd, MemberUpdate, MemberResponse
 )
 from app.dependencies import get_current_user, require_workspace_admin
+from app.api.audit_utils import create_audit_log
 
 router = APIRouter(prefix="/workspaces", tags=["工作空间"])
 
@@ -34,6 +35,10 @@ async def create_workspace(data: WorkspaceCreate, user: User = Depends(get_curre
     db.add(member)
     await db.flush()
     await db.refresh(workspace)
+    await create_audit_log(
+        db, user_id=user.id, workspace_id=workspace.id,
+        action="workspace.create", resource_type="workspace", resource_id=workspace.id,
+    )
     return workspace
 
 
@@ -77,6 +82,10 @@ async def delete_workspace(
     workspace = result.scalar_one_or_none()
     if not workspace:
         raise HTTPException(status_code=404, detail="工作空间不存在")
+    await create_audit_log(
+        db, user_id=user.id, workspace_id=workspace.id,
+        action="workspace.delete", resource_type="workspace", resource_id=workspace.id,
+    )
     await db.delete(workspace)
 
 

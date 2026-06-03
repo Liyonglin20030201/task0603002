@@ -11,6 +11,8 @@ from app.models.workspace import WorkspaceMember
 
 security = HTTPBearer()
 
+ROLE_HIERARCHY = {"admin": 3, "editor": 2, "viewer": 1}
+
 
 async def get_current_user(
     credentials: HTTPAuthorizationCredentials = Depends(security),
@@ -38,10 +40,30 @@ async def require_superadmin(user: User = Depends(get_current_user)) -> User:
     return user
 
 
+async def check_workspace_permission(
+    db: AsyncSession, user: User, workspace_id: UUID, min_role: str = "viewer"
+) -> None:
+    """Verify user has at least min_role in the given workspace. Raises 403 if not."""
+    if user.is_superadmin:
+        return
+
+    result = await db.execute(
+        select(WorkspaceMember).where(
+            WorkspaceMember.workspace_id == workspace_id,
+            WorkspaceMember.user_id == user.id,
+        )
+    )
+    member = result.scalar_one_or_none()
+    if not member:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="您不是该工作空间的成员")
+
+    if ROLE_HIERARCHY.get(member.role, 0) < ROLE_HIERARCHY.get(min_role, 0):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="权限不足")
+
+
 class WorkspacePermission:
     def __init__(self, min_role: str = "viewer"):
         self.min_role = min_role
-        self.role_hierarchy = {"admin": 3, "editor": 2, "viewer": 1}
 
     async def __call__(
         self,
@@ -49,22 +71,7 @@ class WorkspacePermission:
         user: User = Depends(get_current_user),
         db: AsyncSession = Depends(get_db),
     ) -> User:
-        if user.is_superadmin:
-            return user
-
-        result = await db.execute(
-            select(WorkspaceMember).where(
-                WorkspaceMember.workspace_id == workspace_id,
-                WorkspaceMember.user_id == user.id,
-            )
-        )
-        member = result.scalar_one_or_none()
-        if not member:
-            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="您不是该工作空间的成员")
-
-        if self.role_hierarchy.get(member.role, 0) < self.role_hierarchy.get(self.min_role, 0):
-            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="权限不足")
-
+        await check_workspace_permission(db, user, workspace_id, self.min_role)
         return user
 
 

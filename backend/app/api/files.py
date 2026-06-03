@@ -12,7 +12,8 @@ from app.config import settings
 from app.models.user import User
 from app.models.file import File
 from app.schemas.comment import FileResponse as FileResponseSchema
-from app.dependencies import get_current_user
+from app.dependencies import get_current_user, check_workspace_permission
+from app.api.audit_utils import create_audit_log
 
 router = APIRouter(prefix="/files", tags=["文件"])
 
@@ -27,6 +28,8 @@ async def upload_file(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
+    await check_workspace_permission(db, user, workspace_id, "editor")
+
     if file.size and file.size > settings.MAX_UPLOAD_SIZE:
         raise HTTPException(status_code=413, detail=f"文件大小超过限制（最大 {settings.MAX_UPLOAD_SIZE // 1024 // 1024}MB）")
 
@@ -66,6 +69,11 @@ async def upload_file(
     db.add(db_file)
     await db.flush()
     await db.refresh(db_file)
+    await create_audit_log(
+        db, user_id=user.id, workspace_id=workspace_id,
+        action="file.upload", resource_type="file", resource_id=db_file.id,
+        details={"filename": db_file.original_name, "size": db_file.file_size},
+    )
     return db_file
 
 
@@ -75,15 +83,17 @@ async def get_file_info(file_id: UUID, user: User = Depends(get_current_user), d
     f = result.scalar_one_or_none()
     if not f:
         raise HTTPException(status_code=404, detail="文件不存在")
+    await check_workspace_permission(db, user, f.workspace_id, "viewer")
     return f
 
 
 @router.get("/{file_id}/download")
-async def download_file(file_id: UUID, db: AsyncSession = Depends(get_db)):
+async def download_file(file_id: UUID, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     result = await db.execute(select(File).where(File.id == file_id))
     f = result.scalar_one_or_none()
     if not f:
         raise HTTPException(status_code=404, detail="文件不存在")
+    await check_workspace_permission(db, user, f.workspace_id, "viewer")
 
     full_path = Path(settings.UPLOAD_DIR) / f.file_path
     if not full_path.exists():
@@ -97,11 +107,12 @@ async def download_file(file_id: UUID, db: AsyncSession = Depends(get_db)):
 
 
 @router.get("/{file_id}/preview")
-async def preview_file(file_id: UUID, db: AsyncSession = Depends(get_db)):
+async def preview_file(file_id: UUID, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     result = await db.execute(select(File).where(File.id == file_id))
     f = result.scalar_one_or_none()
     if not f:
         raise HTTPException(status_code=404, detail="文件不存在")
+    await check_workspace_permission(db, user, f.workspace_id, "viewer")
 
     if not f.is_previewable:
         raise HTTPException(status_code=400, detail="该文件类型不支持预览")
@@ -120,6 +131,8 @@ async def list_files(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
+    await check_workspace_permission(db, user, workspace_id, "viewer")
+
     query = select(File).where(File.workspace_id == workspace_id)
     if document_id:
         query = query.where(File.document_id == document_id)
@@ -134,9 +147,15 @@ async def delete_file(file_id: UUID, user: User = Depends(get_current_user), db:
     f = result.scalar_one_or_none()
     if not f:
         raise HTTPException(status_code=404, detail="文件不存在")
+    await check_workspace_permission(db, user, f.workspace_id, "editor")
 
     full_path = Path(settings.UPLOAD_DIR) / f.file_path
     if full_path.exists():
         os.remove(full_path)
 
+    await create_audit_log(
+        db, user_id=user.id, workspace_id=f.workspace_id,
+        action="file.delete", resource_type="file", resource_id=f.id,
+        details={"filename": f.original_name},
+    )
     await db.delete(f)

@@ -7,7 +7,7 @@ from app.database import get_db
 from app.models.user import User
 from app.models.category import Category
 from app.schemas.category import CategoryCreate, CategoryUpdate, CategoryMove, CategoryResponse
-from app.dependencies import get_current_user
+from app.dependencies import get_current_user, check_workspace_permission
 
 router = APIRouter(prefix="/categories", tags=["分类"])
 
@@ -18,6 +18,8 @@ async def list_categories(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
+    await check_workspace_permission(db, user, workspace_id, "viewer")
+
     result = await db.execute(
         select(Category).where(Category.workspace_id == workspace_id)
         .order_by(Category.sort_order, Category.created_at)
@@ -45,6 +47,8 @@ async def list_categories(
 
 @router.post("", response_model=CategoryResponse, status_code=201)
 async def create_category(data: CategoryCreate, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    await check_workspace_permission(db, user, data.workspace_id, "editor")
+
     path = "/"
     if data.parent_id:
         parent_result = await db.execute(select(Category).where(Category.id == data.parent_id))
@@ -69,6 +73,7 @@ async def update_category(category_id: UUID, data: CategoryUpdate, user: User = 
     cat = result.scalar_one_or_none()
     if not cat:
         raise HTTPException(status_code=404, detail="分类不存在")
+    await check_workspace_permission(db, user, cat.workspace_id, "editor")
 
     if data.name is not None:
         cat.name = data.name
@@ -85,6 +90,7 @@ async def move_category(category_id: UUID, data: CategoryMove, user: User = Depe
     cat = result.scalar_one_or_none()
     if not cat:
         raise HTTPException(status_code=404, detail="分类不存在")
+    await check_workspace_permission(db, user, cat.workspace_id, "editor")
 
     new_path = "/"
     if data.parent_id:
@@ -109,4 +115,5 @@ async def delete_category(category_id: UUID, user: User = Depends(get_current_us
     cat = result.scalar_one_or_none()
     if not cat:
         raise HTTPException(status_code=404, detail="分类不存在")
+    await check_workspace_permission(db, user, cat.workspace_id, "admin")
     await db.delete(cat)
