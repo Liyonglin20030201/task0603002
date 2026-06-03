@@ -5,16 +5,28 @@ from sqlalchemy import select
 
 from app.database import get_db
 from app.models.user import User
+from app.models.document import Document
 from app.models.comment import Comment
 from app.models.notification import Notification
 from app.schemas.comment import CommentCreate, CommentUpdate, CommentResponse
-from app.dependencies import get_current_user
+from app.dependencies import get_current_user, check_workspace_permission
 
 router = APIRouter(tags=["评论"])
 
 
+async def _get_document_workspace_id(db: AsyncSession, document_id: UUID) -> UUID:
+    result = await db.execute(select(Document.workspace_id).where(Document.id == document_id))
+    workspace_id = result.scalar_one_or_none()
+    if not workspace_id:
+        raise HTTPException(status_code=404, detail="文档不存在")
+    return workspace_id
+
+
 @router.get("/documents/{document_id}/comments", response_model=list[CommentResponse])
 async def list_comments(document_id: UUID, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    workspace_id = await _get_document_workspace_id(db, document_id)
+    await check_workspace_permission(db, user, workspace_id, "viewer")
+
     result = await db.execute(
         select(Comment).where(Comment.document_id == document_id, Comment.parent_id == None)
         .order_by(Comment.created_at)
@@ -58,6 +70,9 @@ async def create_comment(
     document_id: UUID, data: CommentCreate,
     user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db),
 ):
+    workspace_id = await _get_document_workspace_id(db, document_id)
+    await check_workspace_permission(db, user, workspace_id, "viewer")
+
     comment = Comment(
         document_id=document_id,
         author_id=user.id,
@@ -98,6 +113,10 @@ async def update_comment(
     comment = result.scalar_one_or_none()
     if not comment:
         raise HTTPException(status_code=404, detail="评论不存在")
+
+    workspace_id = await _get_document_workspace_id(db, comment.document_id)
+    await check_workspace_permission(db, user, workspace_id, "viewer")
+
     if comment.author_id != user.id:
         raise HTTPException(status_code=403, detail="只能编辑自己的评论")
 
@@ -118,6 +137,10 @@ async def delete_comment(comment_id: UUID, user: User = Depends(get_current_user
     comment = result.scalar_one_or_none()
     if not comment:
         raise HTTPException(status_code=404, detail="评论不存在")
+
+    workspace_id = await _get_document_workspace_id(db, comment.document_id)
+    await check_workspace_permission(db, user, workspace_id, "viewer")
+
     if comment.author_id != user.id and not user.is_superadmin:
         raise HTTPException(status_code=403, detail="无权删除此评论")
     await db.delete(comment)
@@ -129,6 +152,10 @@ async def resolve_comment(comment_id: UUID, user: User = Depends(get_current_use
     comment = result.scalar_one_or_none()
     if not comment:
         raise HTTPException(status_code=404, detail="评论不存在")
+
+    workspace_id = await _get_document_workspace_id(db, comment.document_id)
+    await check_workspace_permission(db, user, workspace_id, "editor")
+
     comment.is_resolved = not comment.is_resolved
     await db.flush()
     return {"is_resolved": comment.is_resolved}

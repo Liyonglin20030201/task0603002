@@ -52,7 +52,7 @@ async def test_document_lock(client: AsyncClient, auth_headers):
     assert lock_resp.status_code == 200
     assert lock_resp.json()["document_id"] == doc_id
 
-    status_resp = await client.get(f"/api/v1/documents/{doc_id}/lock")
+    status_resp = await client.get(f"/api/v1/documents/{doc_id}/lock", headers=auth_headers)
     assert status_resp.json()["locked"] is True
 
     release_resp = await client.delete(f"/api/v1/documents/{doc_id}/lock", headers=auth_headers)
