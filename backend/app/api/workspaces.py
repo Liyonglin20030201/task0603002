@@ -10,7 +10,7 @@ from app.schemas.workspace import (
     WorkspaceCreate, WorkspaceUpdate, WorkspaceResponse,
     MemberAdd, MemberUpdate, MemberResponse
 )
-from app.dependencies import get_current_user, require_workspace_admin
+from app.dependencies import get_current_user, require_workspace_admin, check_workspace_permission
 from app.api.audit_utils import create_audit_log
 
 router = APIRouter(prefix="/workspaces", tags=["工作空间"])
@@ -44,6 +44,8 @@ async def create_workspace(data: WorkspaceCreate, user: User = Depends(get_curre
 
 @router.get("/{workspace_id}", response_model=WorkspaceResponse)
 async def get_workspace(workspace_id: UUID, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    await check_workspace_permission(db, user, workspace_id, "viewer")
+
     result = await db.execute(select(Workspace).where(Workspace.id == workspace_id))
     workspace = result.scalar_one_or_none()
     if not workspace:
@@ -91,6 +93,8 @@ async def delete_workspace(
 
 @router.get("/{workspace_id}/members", response_model=list[MemberResponse])
 async def list_members(workspace_id: UUID, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    await check_workspace_permission(db, user, workspace_id, "viewer")
+
     result = await db.execute(
         select(WorkspaceMember, User)
         .join(User, User.id == WorkspaceMember.user_id)
