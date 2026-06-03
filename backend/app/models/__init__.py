@@ -7,6 +7,8 @@ from app.models.file import File
 from app.models.comment import Comment
 from app.models.notification import Notification
 from app.models.audit_log import AuditLog
+from app.models.review import DocumentReview
+from app.models.relation import DocumentRelation
 
 __all__ = [
     "User",
@@ -22,4 +24,6 @@ __all__ = [
     "Comment",
     "Notification",
     "AuditLog",
+    "DocumentReview",
+    "DocumentRelation",
 ]

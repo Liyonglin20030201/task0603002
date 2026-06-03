@@ -1,21 +1,30 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { Card, Button, Tag, Space, Typography, Divider, Spin, message, Descriptions, List, Input, Drawer } from 'antd';
-import { EditOutlined, HistoryOutlined, CommentOutlined, DownloadOutlined, LockOutlined } from '@ant-design/icons';
+import { Card, Button, Tag, Space, Typography, Divider, Spin, message, Descriptions, List, Input, Drawer, Modal, Dropdown } from 'antd';
+import { EditOutlined, HistoryOutlined, CommentOutlined, DownloadOutlined, LockOutlined, CheckOutlined, CloseOutlined, SendOutlined } from '@ant-design/icons';
 import api from '../../api';
 import dayjs from 'dayjs';
+import { useAuthStore } from '../../store/authStore';
 
 const { Title, Paragraph } = Typography;
+const { TextArea } = Input;
 
 export default function DocumentDetail() {
   const { wsId, docId } = useParams();
   const navigate = useNavigate();
+  const { user } = useAuthStore();
   const [doc, setDoc] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [comments, setComments] = useState<any[]>([]);
   const [versions, setVersions] = useState<any[]>([]);
+  const [reviews, setReviews] = useState<any[]>([]);
   const [showVersions, setShowVersions] = useState(false);
+  const [showReviews, setShowReviews] = useState(false);
   const [commentText, setCommentText] = useState('');
+  const [reviewComment, setReviewComment] = useState('');
+  const [showReviewModal, setShowReviewModal] = useState(false);
+  const [reviewAction, setReviewAction] = useState<string>('');
+  const [pendingReviewId, setPendingReviewId] = useState<string | null>(null);
 
   useEffect(() => {
     loadDoc();
@@ -26,6 +35,7 @@ export default function DocumentDetail() {
     try {
       const res = await api.get(`/documents/${docId}`);
       setDoc(res.data);
+      loadReviews();
     } catch (err: any) {
       message.error('文档加载失败');
     } finally {
@@ -37,6 +47,15 @@ export default function DocumentDetail() {
     try {
       const res = await api.get(`/documents/${docId}/comments`);
       setComments(res.data);
+    } catch {}
+  };
+
+  const loadReviews = async () => {
+    try {
+      const res = await api.get(`/reviews/documents/${docId}/reviews`);
+      setReviews(res.data);
+      const pending = res.data.find((r: any) => r.status === 'pending');
+      setPendingReviewId(pending?.id || null);
     } catch {}
   };
 
@@ -80,8 +99,73 @@ export default function DocumentDetail() {
     }
   };
 
+  const handleSubmitReview = async () => {
+    try {
+      await api.post(`/reviews/documents/${docId}/submit-review`, { comment: reviewComment || null });
+      message.success('已提交审核');
+      setReviewComment('');
+      loadDoc();
+    } catch (err: any) {
+      message.error(err.response?.data?.detail || '提交审核失败');
+    }
+  };
+
+  const handleReviewAction = async () => {
+    if (!pendingReviewId || !reviewAction) return;
+    try {
+      await api.post(`/reviews/${pendingReviewId}/${reviewAction}`, { comment: reviewComment || null });
+      message.success('审核操作完成');
+      setShowReviewModal(false);
+      setReviewComment('');
+      loadDoc();
+    } catch (err: any) {
+      message.error(err.response?.data?.detail || '操作失败');
+    }
+  };
+
+  const handlePublish = async () => {
+    try {
+      await api.post(`/reviews/documents/${docId}/publish`);
+      message.success('文档已发布');
+      loadDoc();
+    } catch (err: any) {
+      message.error(err.response?.data?.detail || '发布失败');
+    }
+  };
+
+  const handleExport = async (format: string) => {
+    try {
+      const res = await api.get(`/export-import/documents/${docId}/export`, {
+        params: { format },
+        responseType: 'blob',
+      });
+      const url = URL.createObjectURL(res.data);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${doc.title}.${format === 'md' ? 'md' : 'html'}`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      message.error('导出失败');
+    }
+  };
+
+  const statusMap: Record<string, { color: string; text: string }> = {
+    draft: { color: 'default', text: '草稿' },
+    pending_review: { color: 'processing', text: '审核中' },
+    approved: { color: 'blue', text: '已通过' },
+    rejected: { color: 'red', text: '已拒绝' },
+    published: { color: 'green', text: '已发布' },
+  };
+
+  const canSubmitReview = doc && (doc.status === 'draft' || doc.status === 'rejected') && doc.author_id === user?.id;
+  const canReview = pendingReviewId && doc?.author_id !== user?.id;
+  const canPublish = doc?.status === 'approved';
+
   if (loading) return <Spin style={{ display: 'block', margin: '100px auto' }} />;
   if (!doc) return <div style={{ padding: 24 }}>文档不存在</div>;
+
+  const statusInfo = statusMap[doc.status] || { color: 'default', text: doc.status };
 
   return (
     <div style={{ padding: 24, maxWidth: 900, margin: '0 auto' }}>
@@ -89,7 +173,7 @@ export default function DocumentDetail() {
         title={
           <Space>
             <Title level={4} style={{ margin: 0 }}>{doc.title}</Title>
-            <Tag color={doc.status === 'published' ? 'green' : 'default'}>{doc.status === 'published' ? '已发布' : '草稿'}</Tag>
+            <Tag color={statusInfo.color}>{statusInfo.text}</Tag>
           </Space>
         }
         extra={
@@ -97,7 +181,30 @@ export default function DocumentDetail() {
             {doc.lock_info && (
               <Tag icon={<LockOutlined />} color="orange">{doc.lock_info.username} 编辑中</Tag>
             )}
+            {canSubmitReview && (
+              <Button icon={<SendOutlined />} onClick={handleSubmitReview}>提交审核</Button>
+            )}
+            {canReview && (
+              <>
+                <Button type="primary" icon={<CheckOutlined />} onClick={() => { setReviewAction('approve'); setShowReviewModal(true); }}>
+                  通过
+                </Button>
+                <Button danger icon={<CloseOutlined />} onClick={() => { setReviewAction('reject'); setShowReviewModal(true); }}>
+                  拒绝
+                </Button>
+              </>
+            )}
+            {canPublish && (
+              <Button type="primary" onClick={handlePublish}>发布</Button>
+            )}
+            <Dropdown menu={{ items: [
+              { key: 'md', label: '导出 Markdown', onClick: () => handleExport('md') },
+              { key: 'html', label: '导出 HTML', onClick: () => handleExport('html') },
+            ]}}>
+              <Button icon={<DownloadOutlined />}>导出</Button>
+            </Dropdown>
             <Button icon={<HistoryOutlined />} onClick={loadVersions}>版本历史</Button>
+            <Button onClick={() => setShowReviews(true)}>审核记录</Button>
             <Button type="primary" icon={<EditOutlined />} onClick={handleEdit} disabled={!!doc.lock_info}>
               编辑
             </Button>
@@ -147,20 +254,11 @@ export default function DocumentDetail() {
         </div>
       </Card>
 
-      <Drawer
-        title="版本历史"
-        open={showVersions}
-        onClose={() => setShowVersions(false)}
-        width={500}
-      >
+      <Drawer title="版本历史" open={showVersions} onClose={() => setShowVersions(false)} width={500}>
         <List
           dataSource={versions}
           renderItem={(v: any) => (
-            <List.Item
-              actions={[
-                <Button size="small" onClick={() => handleRollback(v.version_number)}>回滚</Button>
-              ]}
-            >
+            <List.Item actions={[<Button size="small" onClick={() => handleRollback(v.version_number)}>回滚</Button>]}>
               <List.Item.Meta
                 title={`v${v.version_number} - ${v.change_summary || '无描述'}`}
                 description={`${v.author_name || '未知'} · ${dayjs(v.created_at).format('YYYY-MM-DD HH:mm')}`}
@@ -169,6 +267,50 @@ export default function DocumentDetail() {
           )}
         />
       </Drawer>
+
+      <Drawer title="审核记录" open={showReviews} onClose={() => setShowReviews(false)} width={500}>
+        <List
+          dataSource={reviews}
+          locale={{ emptyText: '暂无审核记录' }}
+          renderItem={(r: any) => (
+            <List.Item>
+              <List.Item.Meta
+                title={
+                  <Space>
+                    <Tag color={r.status === 'approved' ? 'green' : r.status === 'rejected' ? 'red' : r.status === 'pending' ? 'blue' : 'orange'}>
+                      {r.status === 'approved' ? '通过' : r.status === 'rejected' ? '拒绝' : r.status === 'pending' ? '待审核' : '需修改'}
+                    </Tag>
+                    <span>v{r.version_number}</span>
+                  </Space>
+                }
+                description={
+                  <div>
+                    <div>提交人: {r.submitter_name} · {dayjs(r.created_at).format('YYYY-MM-DD HH:mm')}</div>
+                    {r.reviewer_name && <div>审核人: {r.reviewer_name} · {dayjs(r.resolved_at).format('YYYY-MM-DD HH:mm')}</div>}
+                    {r.comment && <div style={{ marginTop: 4, color: '#666' }}>备注: {r.comment}</div>}
+                  </div>
+                }
+              />
+            </List.Item>
+          )}
+        />
+      </Drawer>
+
+      <Modal
+        title={reviewAction === 'approve' ? '通过审核' : '拒绝审核'}
+        open={showReviewModal}
+        onCancel={() => { setShowReviewModal(false); setReviewComment(''); }}
+        onOk={handleReviewAction}
+        okText="确认"
+        cancelText="取消"
+      >
+        <TextArea
+          value={reviewComment}
+          onChange={(e) => setReviewComment(e.target.value)}
+          placeholder="审核意见（可选）"
+          rows={3}
+        />
+      </Modal>
     </div>
   );
 }

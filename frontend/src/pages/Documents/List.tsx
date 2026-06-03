@@ -58,6 +58,9 @@ export default function DocumentList() {
 
   const statusMap: Record<string, { color: string; text: string }> = {
     draft: { color: 'default', text: '草稿' },
+    pending_review: { color: 'processing', text: '审核中' },
+    approved: { color: 'blue', text: '已通过' },
+    rejected: { color: 'red', text: '已拒绝' },
     published: { color: 'green', text: '已发布' },
     archived: { color: 'orange', text: '已归档' },
   };

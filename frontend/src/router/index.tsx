@@ -10,6 +10,9 @@ import FilePreview from '../pages/FilePreview';
 import SearchPage from '../pages/Search';
 import AdminUsers from '../pages/Admin/Users';
 import AdminStats from '../pages/Admin/Stats';
+import ReviewQueue from '../pages/Reviews';
+import KnowledgeGraph from '../pages/Graph';
+import ExportImport from '../pages/Export';
 import { useAuthStore } from '../store/authStore';
 
 function PrivateRoute({ children }: { children: React.ReactNode }) {
@@ -37,6 +40,9 @@ export default function AppRouter() {
         <Route path="workspace/:wsId/doc/:docId/edit" element={<DocumentEdit />} />
         <Route path="workspace/:wsId/file/:fileId/preview" element={<FilePreview />} />
         <Route path="workspace/:wsId/search" element={<SearchPage />} />
+        <Route path="workspace/:wsId/reviews" element={<ReviewQueue />} />
+        <Route path="workspace/:wsId/graph" element={<KnowledgeGraph />} />
+        <Route path="workspace/:wsId/export-import" element={<ExportImport />} />
         <Route path="admin/users" element={<AdminUsers />} />
         <Route path="admin/stats" element={<AdminStats />} />
       </Route>

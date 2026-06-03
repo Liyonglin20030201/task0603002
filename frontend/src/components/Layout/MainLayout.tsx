@@ -1,10 +1,11 @@
 import { useState, useEffect } from 'react';
 import { Outlet, useNavigate, useLocation } from 'react-router-dom';
-import { Layout, Menu, Avatar, Dropdown, Badge, Space, Typography } from 'antd';
+import { Layout, Menu, Avatar, Dropdown, Badge, Space, Typography, message } from 'antd';
 import {
   HomeOutlined, FileTextOutlined, SearchOutlined,
   BellOutlined, UserOutlined, SettingOutlined,
-  LogoutOutlined, TeamOutlined,
+  LogoutOutlined, TeamOutlined, AuditOutlined,
+  ApartmentOutlined, ExportOutlined,
 } from '@ant-design/icons';
 import { useAuthStore } from '../../store/authStore';
 import api from '../../api';
@@ -39,6 +40,9 @@ export default function MainLayout() {
 
   const menuItems = [
     { key: '/', icon: <HomeOutlined />, label: '首页' },
+    { key: 'reviews', icon: <AuditOutlined />, label: '审核队列' },
+    { key: 'graph', icon: <ApartmentOutlined />, label: '知识图谱' },
+    { key: 'export-import', icon: <ExportOutlined />, label: '导出导入' },
     { key: '/admin/stats', icon: <SettingOutlined />, label: '系统管理', hidden: !user?.is_superadmin },
     { key: '/admin/users', icon: <TeamOutlined />, label: '用户管理', hidden: !user?.is_superadmin },
   ].filter((item) => !item.hidden);
@@ -47,6 +51,18 @@ export default function MainLayout() {
     { key: 'profile', icon: <UserOutlined />, label: '个人信息' },
     { key: 'logout', icon: <LogoutOutlined />, label: '退出登录' },
   ];
+
+  const currentWsId = location.pathname.match(/\/workspace\/([^/]+)/)?.[1];
+
+  const handleMenuClick = (key: string) => {
+    if (key.startsWith('/')) {
+      navigate(key);
+    } else if (currentWsId) {
+      navigate(`/workspace/${currentWsId}/${key}`);
+    } else {
+      message.info('请先选择一个工作空间');
+    }
+  };
 
   return (
     <Layout style={{ minHeight: '100vh' }}>
@@ -59,7 +75,7 @@ export default function MainLayout() {
           mode="inline"
           selectedKeys={[location.pathname]}
           items={menuItems}
-          onClick={({ key }) => navigate(key)}
+          onClick={({ key }) => handleMenuClick(key)}
         />
       </Sider>
       <Layout>

@@ -10,6 +10,9 @@ from app.api.notifications import router as notifications_router
 from app.api.search import router as search_router
 from app.api.admin import router as admin_router
 from app.api.ws import router as ws_router
+from app.api.reviews import router as reviews_router
+from app.api.graph import router as graph_router
+from app.api.export_import import router as export_import_router
 
 api_router = APIRouter(prefix="/api/v1")
 api_router.include_router(auth_router)
@@ -23,3 +26,6 @@ api_router.include_router(notifications_router)
 api_router.include_router(search_router)
 api_router.include_router(admin_router)
 api_router.include_router(ws_router)
+api_router.include_router(reviews_router)
+api_router.include_router(graph_router)
+api_router.include_router(export_import_router)
