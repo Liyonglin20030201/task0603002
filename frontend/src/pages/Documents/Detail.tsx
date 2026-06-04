@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { Card, Button, Tag, Space, Typography, Divider, Spin, message, Descriptions, List, Input, Drawer, Modal, Dropdown } from 'antd';
-import { EditOutlined, HistoryOutlined, CommentOutlined, DownloadOutlined, LockOutlined, CheckOutlined, CloseOutlined, SendOutlined } from '@ant-design/icons';
+import { EditOutlined, HistoryOutlined, CommentOutlined, DownloadOutlined, LockOutlined, CheckOutlined, CloseOutlined, SendOutlined, StarOutlined, StarFilled, TeamOutlined } from '@ant-design/icons';
 import api from '../../api';
 import dayjs from 'dayjs';
 import { useAuthStore } from '../../store/authStore';
@@ -25,10 +25,12 @@ export default function DocumentDetail() {
   const [showReviewModal, setShowReviewModal] = useState(false);
   const [reviewAction, setReviewAction] = useState<string>('');
   const [pendingReviewId, setPendingReviewId] = useState<string | null>(null);
+  const [isFavorited, setIsFavorited] = useState(false);
 
   useEffect(() => {
     loadDoc();
     loadComments();
+    checkFavorite();
   }, [docId]);
 
   const loadDoc = async () => {
@@ -96,6 +98,29 @@ export default function DocumentDetail() {
       setShowVersions(false);
     } catch (err: any) {
       message.error('回滚失败');
+    }
+  };
+
+  const checkFavorite = async () => {
+    try {
+      const res = await api.get(`/favorites/check/${docId}`);
+      setIsFavorited(res.data.is_favorited);
+    } catch {}
+  };
+
+  const toggleFavorite = async () => {
+    try {
+      if (isFavorited) {
+        await api.delete(`/favorites/${docId}`);
+        setIsFavorited(false);
+        message.success('已取消收藏');
+      } else {
+        await api.post('/favorites', { document_id: docId });
+        setIsFavorited(true);
+        message.success('已收藏');
+      }
+    } catch (err: any) {
+      message.error(err.response?.data?.detail || '操作失败');
     }
   };
 
@@ -178,6 +203,12 @@ export default function DocumentDetail() {
         }
         extra={
           <Space>
+            <Button
+              icon={isFavorited ? <StarFilled style={{ color: '#faad14' }} /> : <StarOutlined />}
+              onClick={toggleFavorite}
+            >
+              {isFavorited ? '已收藏' : '收藏'}
+            </Button>
             {doc.lock_info && (
               <Tag icon={<LockOutlined />} color="orange">{doc.lock_info.username} 编辑中</Tag>
             )}
@@ -207,6 +238,9 @@ export default function DocumentDetail() {
             <Button onClick={() => setShowReviews(true)}>审核记录</Button>
             <Button type="primary" icon={<EditOutlined />} onClick={handleEdit} disabled={!!doc.lock_info}>
               编辑
+            </Button>
+            <Button icon={<TeamOutlined />} onClick={() => navigate(`/workspace/${wsId}/doc/${docId}/collab`)}>
+              协同编辑
             </Button>
           </Space>
         }

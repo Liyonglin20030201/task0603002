@@ -13,6 +13,10 @@ from app.api.ws import router as ws_router
 from app.api.reviews import router as reviews_router
 from app.api.graph import router as graph_router
 from app.api.export_import import router as export_import_router
+from app.api.favorites import router as favorites_router
+from app.api.popularity import router as popularity_router
+from app.api.qa import router as qa_router
+from app.api.collaboration import router as collaboration_router
 
 api_router = APIRouter(prefix="/api/v1")
 api_router.include_router(auth_router)
@@ -29,3 +33,7 @@ api_router.include_router(ws_router)
 api_router.include_router(reviews_router)
 api_router.include_router(graph_router)
 api_router.include_router(export_import_router)
+api_router.include_router(favorites_router)
+api_router.include_router(popularity_router)
+api_router.include_router(qa_router)
+api_router.include_router(collaboration_router)

@@ -9,6 +9,10 @@ from app.models.notification import Notification
 from app.models.audit_log import AuditLog
 from app.models.review import DocumentReview
 from app.models.relation import DocumentRelation
+from app.models.favorite import Favorite, FavoriteFolder
+from app.models.popularity import DocumentStats, DocumentViewLog, PopularitySnapshot
+from app.models.qa import Question, Answer, QAVote, FollowUp
+from app.models.collaboration import CollaborationSession, YDocState
 
 __all__ = [
     "User",
@@ -26,4 +30,15 @@ __all__ = [
     "AuditLog",
     "DocumentReview",
     "DocumentRelation",
+    "Favorite",
+    "FavoriteFolder",
+    "DocumentStats",
+    "DocumentViewLog",
+    "PopularitySnapshot",
+    "Question",
+    "Answer",
+    "QAVote",
+    "FollowUp",
+    "CollaborationSession",
+    "YDocState",
 ]

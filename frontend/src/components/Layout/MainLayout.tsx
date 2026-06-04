@@ -5,7 +5,7 @@ import {
   HomeOutlined, FileTextOutlined, SearchOutlined,
   BellOutlined, UserOutlined, SettingOutlined,
   LogoutOutlined, TeamOutlined, AuditOutlined,
-  ApartmentOutlined, ExportOutlined,
+  ApartmentOutlined, ExportOutlined, StarOutlined, FireOutlined, QuestionCircleOutlined,
 } from '@ant-design/icons';
 import { useAuthStore } from '../../store/authStore';
 import api from '../../api';
@@ -40,6 +40,9 @@ export default function MainLayout() {
 
   const menuItems = [
     { key: '/', icon: <HomeOutlined />, label: '首页' },
+    { key: '/personal', icon: <StarOutlined />, label: '个人中心' },
+    { key: 'rankings', icon: <FireOutlined />, label: '热度排行' },
+    { key: 'qa', icon: <QuestionCircleOutlined />, label: '问答社区' },
     { key: 'reviews', icon: <AuditOutlined />, label: '审核队列' },
     { key: 'graph', icon: <ApartmentOutlined />, label: '知识图谱' },
     { key: 'export-import', icon: <ExportOutlined />, label: '导出导入' },

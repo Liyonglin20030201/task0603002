@@ -10,6 +10,7 @@ from app.models.user import User
 from app.models.document import Document, DocumentVersion, DocumentLock, document_tags
 from app.models.tag import Tag
 from app.models.category import Category
+from app.models.popularity import DocumentViewLog
 from app.schemas.document import (
     DocumentCreate, DocumentUpdate, DocumentResponse,
     DocumentListItem, VersionResponse, LockResponse
@@ -119,6 +120,8 @@ async def get_document(document_id: UUID, user: User = Depends(get_current_user)
     await check_workspace_permission(db, user, doc.workspace_id, "viewer")
 
     doc.view_count += 1
+    view_log = DocumentViewLog(document_id=doc.id, user_id=user.id)
+    db.add(view_log)
     await db.flush()
 
     tag_result = await db.execute(

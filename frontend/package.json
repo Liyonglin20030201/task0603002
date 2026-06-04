@@ -11,6 +11,13 @@
   "dependencies": {
     "@ant-design/icons": "^5.2.6",
     "@antv/g6": "^5.0.0",
+    "@tiptap/core": "^2.1.0",
+    "@tiptap/extension-collaboration": "^2.1.0",
+    "@tiptap/extension-collaboration-cursor": "^2.1.0",
+    "@tiptap/extension-placeholder": "^2.1.0",
+    "@tiptap/pm": "^2.1.0",
+    "@tiptap/react": "^2.1.0",
+    "@tiptap/starter-kit": "^2.1.0",
     "antd": "^5.12.0",
     "axios": "^1.6.2",
     "dayjs": "^1.11.10",
@@ -21,6 +28,8 @@
     "react-dom": "^18.2.0",
     "react-router-dom": "^6.21.0",
     "vditor": "^3.9.7",
+    "y-websocket": "^2.0.0",
+    "yjs": "^13.6.0",
     "zustand": "^4.4.7"
   },
   "devDependencies": {
