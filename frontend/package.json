@@ -28,6 +28,7 @@
     "react-dom": "^18.2.0",
     "react-router-dom": "^6.21.0",
     "vditor": "^3.9.7",
+    "y-protocols": "^1.0.7",
     "y-websocket": "^2.0.0",
     "yjs": "^13.6.0",
     "zustand": "^4.4.7"
